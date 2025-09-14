@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  ellis-scraper:
+    build: .
+    image: ellis-scraper:latest
+    container_name: ellis-scraper
+    environment:
+      # Load environment variables from .env file
+      - BRAVE_API_KEY=${BRAVE_API_KEY}
+      - DEEPINFRA_API_KEY=${DEEPINFRA_API_KEY}
+      - USER_AGENT=${USER_AGENT:-ELLIS-Scraper/1.0 (+contact: your-email@example.com)}
+      - MAX_CONCURRENCY=${MAX_CONCURRENCY:-6}
+      - REQUEST_DELAY_SECONDS=${REQUEST_DELAY_SECONDS:-0.6}
+      - TIMEOUT_SECONDS=${TIMEOUT_SECONDS:-20}
+    volumes:
+      # Mount output directory to host
+      - ./out:/app/out
+      # Mount logs directory (optional)
+      - ./logs:/app/logs
+    command: ["python", "-m", "ellis_scraper", "run", "--max-members", "100"]
+    restart: unless-stopped
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '1.0'
+        reservations:
+          memory: 512M
+          cpus: '0.5'
+    
+    # Health check
+    healthcheck:
+      test: ["CMD", "python", "-c", "from src.ellis_scraper.config import settings; print('OK')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Optional: Add a monitoring service
+  watchtower:
+    image: containrrr/watchtower
+    container_name: ellis-scraper-watchtower
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: --interval 3600 --cleanup ellis-scraper
+    restart: unless-stopped
+    profiles:
+      - monitoring
+
+# Networks
+networks:
+  default:
+    name: ellis-scraper-network
+
+# Volumes for persistent data
+volumes:
+  output_data:
+    driver: local
+  logs_data:
+    driver: local
